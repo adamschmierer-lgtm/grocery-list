@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family shopping list</title>
+<meta name="theme-color" content="#2f7d4f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--muted:#6b6a65;--line:#e4e2db;--accent:#2f7d4f;--danger:#c0392b}
+  [data-theme=dark]{--bg:#161715;--card:#222320;--ink:#ecebe6;--muted:#9a9a93;--line:#34352f;--accent:#5fbf86;--danger:#ff7b6b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;padding:20px 16px 60px}
+  main{max-width:520px;margin:0 auto}
+  header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
+  h1{font-size:26px;margin:0}
+  button{font:inherit}
+  .pill{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:9px 15px;font-size:15px;cursor:pointer}
+  .pill.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .pill.danger{color:var(--danger);border-color:var(--danger)}
+  .pill:disabled{opacity:.45;cursor:default}
+  .count{color:var(--muted);font-size:15px;margin:0 0 6px}
+  .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:16px}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+  h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:22px 4px 8px}
+  ul{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  li+li{border-top:1px solid var(--line)}
+  label.row{display:flex;align-items:center;gap:14px;padding:15px 16px;cursor:pointer;min-height:56px}
+  input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:26px;height:26px;border:2px solid var(--muted);border-radius:8px;margin:0;display:grid;place-content:center;cursor:pointer}
+  input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
+  input[type=checkbox]:checked::after{content:"";width:6px;height:12px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-1px)}
+  .t{flex:1}.q{color:var(--muted);font-size:15px;display:block}
+  li.done .t{text-decoration:line-through;color:var(--muted)}
+  .empty{color:var(--muted);text-align:center;padding:30px 0}
+  form.add{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:22px}
+  form.add .full{grid-column:1/-1}
+  input[type=text],input[type=password],select{width:100%;font:inherit;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .actions .pill{flex:1;white-space:nowrap}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+  .overlay.show{display:flex}
+  .modal{background:var(--card);border-radius:16px;padding:20px;width:100%;max-width:420px;max-height:85vh;overflow:auto}
+  .modal h3{margin:0 0 8px}
+  .modal .btns{display:flex;gap:10px;margin-top:16px}.modal .btns .pill{flex:1}
+  .m-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 2px;border-top:1px solid var(--line)}
+  .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:15px;display:none;z-index:20;max-width:90vw;text-align:center}
+  #login{max-width:360px;margin:12vh auto 0;text-align:center}
+  #login input{margin:14px 0 10px}.err{color:var(--danger);min-height:1.4em;font-size:15px}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <section id="login" class="hidden">
+    <h1>Family shopping list</h1>
+    <p class="count">Enter the family password</p>
+    <input type="password" id="pw" autocomplete="current-password" placeholder="Password">
+    <div class="err" id="loginErr"></div>
+    <button class="pill primary" id="loginBtn" type="button" style="width:100%">Open list</button>
+  </section>
+
+  <section id="app" class="hidden">
+    <header>
+      <h1>Shopping list</h1>
+      <div style="display:flex;gap:8px">
+        <button class="pill primary hidden" id="install" type="button">Install</button>
+        <button class="pill" id="theme" type="button">Dark mode</button>
+      </div>
+    </header>
+    <p class="count" id="count"></p>
+    <div class="bar"><i id="fill"></i></div>
+    <div id="list"></div>
+
+    <form class="add" id="addForm">
+      <input type="text" id="aItem" class="full" placeholder="Add an item" maxlength="80" required>
+      <input type="text" id="aQty" placeholder="Qty (optional)" maxlength="40">
+      <select id="aSec"><option>Produce</option><option>Grocery</option><option>Pharmacy</option><option>Other</option></select>
+      <button class="pill primary full" type="submit">Add to list</button>
+    </form>
+    <div class="actions">
+      <button class="pill" id="openMaster" type="button">Add from master list</button>
+      <button class="pill danger" id="clearBtn" type="button">Remove checked</button>
+    </div>
+    <div class="actions"><button class="pill" id="lock" type="button">Lock</button></div>
+  </section>
+</main>
+
+<div class="overlay" id="confirm"><div class="modal">
+  <h3>Remove checked items?</h3>
+  <p id="confirmMsg" class="count"></p>
+  <div class="btns"><button class="pill" id="cNo" type="button">Cancel</button><button class="pill danger" id="cYes" type="button">Remove</button></div>
+</div></div>
+
+<div class="overlay" id="masterModal"><div class="modal">
+  <h3>Master list</h3>
+  <input type="text" id="mSearch" placeholder="Search past items">
+  <div id="mList"></div>
+  <div class="btns"><button class="pill" id="mClose" type="button">Done</button></div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// >>> Paste your Apps Script web app URL (ends in /exec) between the quotes:
+const API_URL="PASTE_WEB_APP_URL_HERE";
+
+const SECTIONS=["Produce","Grocery","Pharmacy","Other"];
+const $=id=>document.getElementById(id);
+const store={
+  get(k){try{return localStorage.getItem(k)}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(k,v)}catch(e){}},
+  del(k){try{localStorage.removeItem(k)}catch(e){}}
+};
+let TOKEN=store.get("token"),S={active:[],master:[]},pending=0,pollTimer=null,lockTimer=null,deferredInstall=null;
+
+async function api(action,p){
+  const r=await fetch(API_URL,{method:"POST",body:JSON.stringify({action,token:TOKEN,p:p||{}})});
+  const j=await r.json();
+  if(!j.ok)throw new Error(j.error||"Request failed");
+  return j.data;
+}
+function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display="none",3000)}
+const clean=e=>String(e&&e.message||e).replace(/^Error:\s*/,"");
+const isOffline=e=>e instanceof TypeError||/Failed to fetch|NetworkError|Load failed/i.test(clean(e));
+
+function showLogin(msg){
+  clearInterval(pollTimer);TOKEN=null;store.del("token");
+  $("app").classList.add("hidden");$("login").classList.remove("hidden");
+  $("pw").value="";$("loginErr").textContent=msg||"";
+  const until=Number(store.get("lockUntil")||0);
+  if(until>Date.now())startLockout(Math.ceil((until-Date.now())/1000));
+}
+function showApp(){$("login").classList.add("hidden");$("app").classList.remove("hidden")}
+
+function startLockout(sec){
+  const until=Date.now()+sec*1000;store.set("lockUntil",String(until));
+  $("loginBtn").disabled=true;$("pw").disabled=true;
+  clearInterval(lockTimer);
+  const tick=()=>{
+    const left=Math.ceil((until-Date.now())/1000);
+    if(left<=0){clearInterval(lockTimer);store.del("lockUntil");$("loginBtn").disabled=false;$("pw").disabled=false;$("loginErr").textContent="You can try again now.";return}
+    const m=Math.floor(left/60),s=String(left%60).padStart(2,"0");
+    $("loginErr").textContent="Too many attempts. Try again in "+m+":"+s;
+  };
+  tick();lockTimer=setInterval(tick,1000);
+}
+
+function handleError(e){
+  const m=clean(e);
+  if(m==="SESSION_EXPIRED"){showLogin("Please enter the password again.");return}
+  if(m.startsWith("LOCKED:")){showLogin();startLockout(Number(m.split(":")[1])||900);return}
+  if(isOffline(e)){toast("Offline. Changes can't be saved right now.");return}
+  toast(m);
+}
+
+async function login(){
+  const pw=$("pw").value;if(!pw)return;
+  $("loginErr").textContent="";$("loginBtn").disabled=true;
+  try{
+    const d=await api("login",{pw});
+    TOKEN=d.token;store.set("token",TOKEN);store.del("lockUntil");
+    await load();
+  }catch(e){
+    const m=clean(e);
+    if(m.startsWith("LOCKED:"))startLockout(Number(m.split(":")[1])||900);
+    else{$("loginErr").textContent=isOffline(e)?"Can't reach the server. Check your connection.":m;$("loginBtn").disabled=false}
+  }
+}
+
+async function load(){
+  try{
+    S=await api("state");store.set("cache",JSON.stringify(S));
+    showApp();render();startPolling();
+  }catch(e){
+    if(isOffline(e)){
+      try{const c=JSON.parse(store.get("cache")||"null");if(c){S=c;showApp();render();toast("Offline. Showing the last saved list.");startPolling();return}}catch(x){}
+    }
+    handleError(e);
+  }
+}
+
+async function act(action,p){
+  pending++;
+  try{S=await api(action,p);store.set("cache",JSON.stringify(S))}
+  catch(e){handleError(e)}
+  finally{pending--;render()}
+}
+
+function startPolling(){
+  clearInterval(pollTimer);
+  pollTimer=setInterval(async()=>{
+    if(document.hidden||pending>0)return;
+    try{const s=await api("state");if(pending===0){S=s;store.set("cache",JSON.stringify(S));render()}}
+    catch(e){if(clean(e)==="SESSION_EXPIRED"||clean(e).startsWith("LOCKED:"))handleError(e)}
+  },8000);
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&TOKEN&&!$("app").classList.contains("hidden"))load()});
+
+function render(){
+  const list=$("list");list.innerHTML="";
+  const total=S.active.length,done=S.active.filter(i=>i.done).length;
+  $("count").textContent=total?done+" of "+total+" picked up":"List is empty";
+  $("fill").style.width=(total?done/total*100:0)+"%";
+  $("clearBtn").disabled=done===0;
+  $("clearBtn").textContent=done?"Remove checked ("+done+")":"Remove checked";
+  if(!total){const d=document.createElement("div");d.className="empty";d.textContent="Nothing on the list. Add an item below.";list.append(d)}
+  SECTIONS.forEach(sec=>{
+    const items=S.active.filter(i=>i.section===sec);
+    if(!items.length)return;
+    items.sort((a,b)=>a.done-b.done);
+    const h=document.createElement("h2");h.textContent=sec;list.append(h);
+    const ul=document.createElement("ul");
+    items.forEach(it=>{
+      const li=document.createElement("li");if(it.done)li.className="done";
+      const lab=document.createElement("label");lab.className="row";
+      const cb=document.createElement("input");cb.type="checkbox";cb.checked=it.done;
+      cb.onchange=()=>{it.done=cb.checked;render();act("toggle",{id:it.id,done:cb.checked})};
+      const t=document.createElement("span");t.className="t";t.textContent=it.item;
+      if(it.qty){const q=document.createElement("span");q.className="q";q.textContent=it.qty;t.append(q)}
+      lab.append(cb,t);li.append(lab);ul.append(li);
+    });
+    list.append(ul);
+  });
+  if($("masterModal").classList.contains("show"))renderMaster();
+}
+
+function renderMaster(){
+  const q=$("mSearch").value.trim().toLowerCase();
+  const on=new Set(S.active.map(i=>i.item.toLowerCase()));
+  const box=$("mList");box.innerHTML="";
+  const rows=S.master.filter(m=>!q||m.item.toLowerCase().includes(q));
+  if(!rows.length){const d=document.createElement("div");d.className="empty";d.textContent="No matches";box.append(d)}
+  rows.forEach(m=>{
+    const r=document.createElement("div");r.className="m-row";
+    const t=document.createElement("span");t.className="t";t.textContent=m.item;
+    const sub=document.createElement("span");sub.className="q";sub.textContent=[m.section,m.qty].filter(Boolean).join(" · ");t.append(sub);
+    const b=document.createElement("button");b.type="button";b.className="pill";
+    const isOn=on.has(m.item.toLowerCase());
+    b.textContent=isOn?"On list":"Add";b.disabled=isOn;
+    b.onclick=()=>act("add",{item:m.item,qty:m.qty,section:m.section});
+    r.append(t,b);box.append(r);
+  });
+}
+
+function theme(dark){
+  document.documentElement.dataset.theme=dark?"dark":"light";
+  $("theme").textContent=dark?"Light mode":"Dark mode";
+  document.querySelector('meta[name=theme-color]').content=dark?"#161715":"#2f7d4f";
+}
+const savedDark=store.get("dark");
+theme(savedDark===null?matchMedia("(prefers-color-scheme: dark)").matches:savedDark==="1");
+$("theme").onclick=()=>{const d=document.documentElement.dataset.theme!=="dark";store.set("dark",d?"1":"0");theme(d)};
+
+$("loginBtn").onclick=login;
+$("pw").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
+$("lock").onclick=()=>showLogin();
+
+$("addForm").onsubmit=e=>{
+  e.preventDefault();
+  const item=$("aItem").value.trim();if(!item)return;
+  act("add",{item,qty:$("aQty").value.trim(),section:$("aSec").value});
+  $("aItem").value="";$("aQty").value="";
+};
+$("clearBtn").onclick=()=>{
+  const n=S.active.filter(i=>i.done).length;if(!n)return;
+  $("confirmMsg").textContent=n+" checked item"+(n>1?"s":"")+" will come off the list. They stay in the master list so you can add them back later.";
+  $("confirm").classList.add("show");
+};
+$("cNo").onclick=()=>$("confirm").classList.remove("show");
+$("cYes").onclick=()=>{$("confirm").classList.remove("show");act("clearDone")};
+$("openMaster").onclick=()=>{$("mSearch").value="";renderMaster();$("masterModal").classList.add("show")};
+$("mClose").onclick=()=>$("masterModal").classList.remove("show");
+$("mSearch").oninput=renderMaster;
+
+// Android / Chrome install button
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("install").classList.remove("hidden")});
+$("install").onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$("install").classList.add("hidden")};
+window.addEventListener("appinstalled",()=>$("install").classList.add("hidden"));
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+
+// Boot
+if(API_URL.startsWith("PASTE_")){showLogin("Set API_URL in index.html first.")}
+else if(TOKEN){load()}
+else{showLogin()}
+</script>
+</body>
+</html>
