@@ -1,6 +1,6 @@
 // Caches the app shell so the list opens even with no signal.
 // Network first, so a new version of the site shows up as soon as you're online.
-const CACHE = "shopping-shell-v1";
+const CACHE = "shopping-shell-v3";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "maskable-512.png"];
 
 self.addEventListener("install", e => {

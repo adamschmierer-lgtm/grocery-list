@@ -36,6 +36,9 @@
   .empty{color:var(--muted);text-align:center;padding:30px 0}
   form.add{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:22px}
   form.add .full{grid-column:1/-1}
+  textarea{width:100%;font:inherit;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);resize:vertical;margin:8px 0}
+  #bPrev{max-height:28vh;overflow:auto;margin-top:6px}
+  #bPrev div{padding:3px 0;border-top:1px solid var(--line)}
   input[type=text],input[type=password],select{width:100%;font:inherit;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
   .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
   .actions .pill{flex:1;white-space:nowrap}
@@ -80,6 +83,8 @@
       <button class="pill primary full" type="submit">Add to list</button>
     </form>
     <div class="actions">
+      <button class="pill primary" id="scanBtn" type="button">Scan a photo</button>
+      <button class="pill" id="openBulk" type="button">Paste a list</button>
       <button class="pill" id="openMaster" type="button">Add from master list</button>
       <button class="pill danger" id="clearBtn" type="button">Remove checked</button>
     </div>
@@ -100,11 +105,21 @@
   <div class="btns"><button class="pill" id="mClose" type="button">Done</button></div>
 </div></div>
 
+<div class="overlay" id="bulkModal"><div class="modal">
+  <h3>Paste a list</h3>
+  <p class="count">One item per line. Quantities like "x2", "2x" or "- small bag" are picked up. Tip: in Google Lens, select the text in a photo, tap Copy, then paste it here.</p>
+  <textarea id="bText" rows="7" placeholder="bananas x5&#10;limes x2&#10;OJ - small individual"></textarea>
+  <select id="bSec" aria-label="Section for new items"><option>Other</option><option>Produce</option><option>Grocery</option><option>Pharmacy</option></select>
+  <div id="bPrev" class="count"></div>
+  <div class="btns"><button class="pill" id="bNo" type="button">Cancel</button><button class="pill" id="bScan" type="button">Scan photo</button><button class="pill primary" id="bGo" type="button" disabled>Add</button></div>
+</div></div>
+<input type="file" id="photo" accept="image/*" class="hidden">
+
 <div class="toast" id="toast"></div>
 
 <script>
 // >>> Paste your Apps Script web app URL (ends in /exec) between the quotes:
-const API_URL="https://script.google.com/macros/s/AKfycby067scBQY3QWBrXM2AcpFVPTUIpvR986m7MRI9YVE0LCliCiL9NqLYP_obTjRE_pk/exec";
+const API_URL="PASTE_WEB_APP_URL_HERE";
 
 const SECTIONS=["Produce","Grocery","Pharmacy","Other"];
 const $=id=>document.getElementById(id);
@@ -273,6 +288,82 @@ $("cYes").onclick=()=>{$("confirm").classList.remove("show");act("clearDone")};
 $("openMaster").onclick=()=>{$("mSearch").value="";renderMaster();$("masterModal").classList.add("show")};
 $("mClose").onclick=()=>$("masterModal").classList.remove("show");
 $("mSearch").oninput=renderMaster;
+
+//PARSE_START
+function parseLines(text,defSec,master){
+  const known=new Map((master||[]).map(m=>[m.item.toLowerCase(),m]));
+  const seen=new Set(),out=[];
+  String(text).split(/\r?\n/).forEach(raw=>{
+    let s=raw.replace(/^\s*(?:(?:[-*\u2022\u25CF\u2610\u2611\u25A1\u2713\u2714]|\[[ xX]?\]|\d+[.)])\s*)+/,"").trim();
+    if(!s)return;
+    let qty="",m;
+    if((m=s.match(/\s+[-\u2013\u2014]\s+(.+)$/))){qty=m[1].trim();s=s.slice(0,m.index).trim()}
+    if((m=s.match(/\(([^)]*)\)\s*$/))){qty=qty?m[1].trim()+", "+qty:m[1].trim();s=s.slice(0,m.index).trim()}
+    if((m=s.match(/\s+[x\u00D7]\s*(\d+(?:\s*[-\u2013]\s*\d+)?)\s*$/i))){
+      const q="\u00D7"+m[1].replace(/\s/g,"");qty=qty?q+", "+qty:q;s=s.slice(0,m.index).trim();
+    }else if((m=s.match(/^(\d+(?:\s*[-\u2013]\s*\d+)?)\s*[x\u00D7]\s+/i))){
+      const q="\u00D7"+m[1].replace(/\s/g,"");qty=qty?q+", "+qty:q;s=s.slice(m[0].length).trim();
+    }else if((m=s.match(/^(\d+)\s+(?=\D)/))){
+      const q="\u00D7"+m[1];qty=qty?q+", "+qty:q;s=s.slice(m[0].length).trim();
+    }
+    if(!s)return;
+    s=(s.charAt(0).toUpperCase()+s.slice(1)).slice(0,80);
+    const key=s.toLowerCase();if(seen.has(key))return;seen.add(key);
+    const k=known.get(key);
+    out.push({item:s,qty:(qty||(k?k.qty:"")).slice(0,40),section:k?k.section:defSec});
+  });
+  return out.slice(0,100);
+}
+//PARSE_END
+
+function bulkItems(){return parseLines($("bText").value,$("bSec").value,S.master)}
+function renderBulk(){
+  const items=bulkItems(),on=new Set(S.active.map(i=>i.item.toLowerCase()));
+  const box=$("bPrev");box.innerHTML="";
+  items.forEach(it=>{
+    const d=document.createElement("div");
+    d.textContent=it.item+(it.qty?" \u00B7 "+it.qty:"")+" \u00B7 "+it.section+(on.has(it.item.toLowerCase())?" (already on list)":"");
+    box.append(d);
+  });
+  $("bGo").disabled=!items.length;
+  $("bGo").textContent=items.length?"Add "+items.length+" item"+(items.length>1?"s":""):"Add";
+}
+function openBulk(text){$("bText").value=text||"";renderBulk();$("bulkModal").classList.add("show")}
+$("openBulk").onclick=()=>{openBulk("");$("bText").focus()};
+
+// Photo -> text. Shrinks the photo on the phone, sends it to your script, and drops the result
+// into the same review box as "Paste a list" so you can fix anything before adding.
+function shrink(file,max){
+  return new Promise((res,rej)=>{
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{
+      const sc=Math.min(1,max/Math.max(img.width,img.height));
+      const c=document.createElement("canvas");c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
+      res(c.toDataURL("image/jpeg",0.85).split(",")[1]);
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("Could not read that photo"))};
+    img.src=url;
+  });
+}
+$("scanBtn").onclick=()=>$("photo").click();
+$("bScan").onclick=()=>$("photo").click();
+$("photo").onchange=async()=>{
+  const f=$("photo").files[0];$("photo").value="";if(!f)return;
+  if(!$("bulkModal").classList.contains("show"))openBulk("");
+  $("bText").disabled=true;$("bGo").disabled=true;$("bScan").disabled=true;
+  $("bPrev").textContent="Reading photo\u2026";
+  let failed=false;
+  try{
+    const d=await api("scan",{image:await shrink(f,1600)});
+    $("bText").value=(($("bText").value?$("bText").value.replace(/\s+$/,"")+"\n":"")+(d.text||"")).trim();
+    if(!d.text)toast("No list found in that photo");
+  }catch(e){failed=true;$("bulkModal").classList.remove("show");handleError(e)}
+  finally{$("bText").disabled=false;$("bScan").disabled=false;if(!failed)renderBulk()}
+};
+$("bText").oninput=renderBulk;$("bSec").onchange=renderBulk;
+$("bNo").onclick=()=>$("bulkModal").classList.remove("show");
+$("bGo").onclick=()=>{const items=bulkItems();if(!items.length)return;$("bulkModal").classList.remove("show");act("addMany",{items})};
 
 // Android / Chrome install button
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("install").classList.remove("hidden")});
