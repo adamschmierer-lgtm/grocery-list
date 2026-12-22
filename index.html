@@ -125,8 +125,8 @@
 
 <script>
 // >>> Paste your Apps Script web app URL (ends in /exec) between the quotes:
-const API_URL="https://script.google.com/macros/s/AKfycby067scBQY3QWBrXM2AcpFVPTUIpvR986m7MRI9YVE0LCliCiL9NqLYP_obTjRE_pk/exec";
-  
+const API_URL="PASTE_WEB_APP_URL_HERE";
+
 const SECTIONS=["Produce","Grocery","Pharmacy","Other"];
 const $=id=>document.getElementById(id);
 const store={
@@ -202,11 +202,24 @@ async function load(){
   }
 }
 
-async function act(action,p){
-  pending++;
-  try{S=await api(action,p);store.set("cache",JSON.stringify(S))}
-  catch(e){handleError(e)}
-  finally{pending--;render()}
+// Changes go into a queue and are sent one request at a time. Taps made while a request is
+// in flight are sent together in the next one, so quick taps never pile up on the server.
+let queue=[],sending=false;
+function act(action,p){queue.push({action,p:p||{}});pump()}
+async function pump(){
+  if(sending||!queue.length)return;
+  sending=true;pending++;
+  const ops=queue.splice(0);
+  try{
+    const d=await api("batch",{ops});
+    if(!queue.length){S=d;store.set("cache",JSON.stringify(S))} // newer taps are still waiting; the next reply carries them
+  }catch(e){
+    const m=clean(e);handleError(e);
+    if(m!=="SESSION_EXPIRED"&&!m.startsWith("LOCKED:")&&!isOffline(e)){try{S=await api("state")}catch(x){}}
+  }finally{
+    sending=false;pending--;
+    if(queue.length)pump();else render();
+  }
 }
 
 function startPolling(){
