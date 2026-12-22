@@ -27,7 +27,13 @@
   h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:22px 4px 8px}
   ul{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
   li+li{border-top:1px solid var(--line)}
-  label.row{display:flex;align-items:center;gap:14px;padding:15px 16px;cursor:pointer;min-height:56px}
+  li{display:flex;align-items:stretch}
+  .grip{flex:none;width:52px;display:grid;place-content:center;color:var(--muted);font-size:22px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;background:none;border:0;border-left:1px solid var(--line)}
+  .ghost{position:fixed;z-index:30;background:var(--card);border:1px solid var(--accent);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.35);pointer-events:none;display:flex;list-style:none;margin:0;padding:0}
+  li.dragging{opacity:.3}
+  .sec.over ul,.sec.over .dropbox{outline:2px solid var(--accent);outline-offset:2px}
+  .dropbox{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--muted)}
+  label.row{flex:1;display:flex;align-items:center;gap:14px;padding:15px 16px;cursor:pointer;min-height:56px}
   input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:26px;height:26px;border:2px solid var(--muted);border-radius:8px;margin:0;display:grid;place-content:center;cursor:pointer}
   input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
   input[type=checkbox]:checked::after{content:"";width:6px;height:12px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-1px)}
@@ -119,7 +125,7 @@
 
 <script>
 // >>> Paste your Apps Script web app URL (ends in /exec) between the quotes:
-const API_URL="https://script.google.com/macros/s/AKfycby067scBQY3QWBrXM2AcpFVPTUIpvR986m7MRI9YVE0LCliCiL9NqLYP_obTjRE_pk/exec";
+const API_URL="PASTE_WEB_APP_URL_HERE";
 
 const SECTIONS=["Produce","Grocery","Pharmacy","Other"];
 const $=id=>document.getElementById(id);
@@ -225,7 +231,8 @@ function render(){
     const items=S.active.filter(i=>i.section===sec);
     if(!items.length)return;
     items.sort((a,b)=>a.done-b.done);
-    const h=document.createElement("h2");h.textContent=sec;list.append(h);
+    const wrap=document.createElement("div");wrap.className="sec";wrap.dataset.sec=sec;
+    const h=document.createElement("h2");h.textContent=sec;wrap.append(h);
     const ul=document.createElement("ul");
     items.forEach(it=>{
       const li=document.createElement("li");if(it.done)li.className="done";
@@ -234,9 +241,12 @@ function render(){
       cb.onchange=()=>{it.done=cb.checked;render();act("toggle",{id:it.id,done:cb.checked})};
       const t=document.createElement("span");t.className="t";t.textContent=it.item;
       if(it.qty){const q=document.createElement("span");q.className="q";q.textContent=it.qty;t.append(q)}
-      lab.append(cb,t);li.append(lab);ul.append(li);
+      const grip=document.createElement("button");grip.type="button";grip.className="grip";grip.textContent="\u22EE\u22EE";
+      grip.setAttribute("aria-label","Drag "+it.item+" to another section");
+      grip.onpointerdown=e=>startDrag(e,it,li);
+      lab.append(cb,t);li.append(lab,grip);ul.append(li);
     });
-    list.append(ul);
+    wrap.append(ul);list.append(wrap);
   });
   if($("masterModal").classList.contains("show"))renderMaster();
 }
@@ -288,6 +298,53 @@ $("cYes").onclick=()=>{$("confirm").classList.remove("show");act("clearDone")};
 $("openMaster").onclick=()=>{$("mSearch").value="";renderMaster();$("masterModal").classList.add("show")};
 $("mClose").onclick=()=>$("masterModal").classList.remove("show");
 $("mSearch").oninput=renderMaster;
+
+// Drag an item by its handle onto another section to move it.
+let drag=null;
+function startDrag(e,it,li){
+  if(drag||e.button>0)return;
+  e.preventDefault();
+  const grip=e.currentTarget,list=$("list");
+  try{grip.setPointerCapture(e.pointerId)}catch(x){}
+  pending++; // pause background refresh while dragging
+  const r=li.getBoundingClientRect();
+  const ghost=li.cloneNode(true);ghost.className="ghost";
+  ghost.style.width=r.width+"px";ghost.style.left=r.left+"px";ghost.style.top=r.top+"px";
+  document.body.append(ghost);li.classList.add("dragging");
+  // show a drop box for sections that have no items yet
+  SECTIONS.forEach(sec=>{
+    if(list.querySelector('.sec[data-sec="'+sec+'"]'))return;
+    const w=document.createElement("div");w.className="sec";w.dataset.sec=sec;
+    const h=document.createElement("h2");h.textContent=sec;
+    const d=document.createElement("div");d.className="dropbox";d.textContent="Drop here";
+    w.append(h,d);list.append(w);
+  });
+  [...list.querySelectorAll(".sec")].sort((a,b)=>SECTIONS.indexOf(a.dataset.sec)-SECTIONS.indexOf(b.dataset.sec)).forEach(n=>list.append(n));
+  drag={it,ghost,offY:e.clientY-r.top,x:e.clientX,y:e.clientY,target:null,raf:0};
+  const loop=()=>{
+    if(!drag)return;
+    if(drag.y<90)scrollBy(0,-14);else if(drag.y>innerHeight-90)scrollBy(0,14);
+    drag.raf=requestAnimationFrame(loop);
+  };
+  loop();
+  const onMove=ev=>{
+    if(!drag)return;
+    drag.x=ev.clientX;drag.y=ev.clientY;
+    drag.ghost.style.top=(ev.clientY-drag.offY)+"px";
+    const el=document.elementFromPoint(ev.clientX,ev.clientY),sec=el&&el.closest?el.closest(".sec"):null;
+    drag.target=sec?sec.dataset.sec:null;
+    list.querySelectorAll(".sec").forEach(n=>n.classList.toggle("over",n===sec));
+  };
+  const onUp=()=>finish(true),onCancel=()=>finish(false);
+  const finish=commit=>{
+    if(!drag)return;
+    const d=drag;drag=null;cancelAnimationFrame(d.raf);d.ghost.remove();pending--;
+    removeEventListener("pointermove",onMove);removeEventListener("pointerup",onUp);removeEventListener("pointercancel",onCancel);
+    if(commit&&d.target&&d.target!==d.it.section){d.it.section=d.target;render();act("move",{id:d.it.id,section:d.target})}
+    else render();
+  };
+  addEventListener("pointermove",onMove);addEventListener("pointerup",onUp);addEventListener("pointercancel",onCancel);
+}
 
 //PARSE_START
 function parseLines(text,defSec,master){
