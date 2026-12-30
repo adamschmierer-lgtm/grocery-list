@@ -85,7 +85,7 @@
     <form class="add" id="addForm">
       <input type="text" id="aItem" class="full" placeholder="Add an item" maxlength="80" required>
       <input type="text" id="aQty" placeholder="Qty (optional)" maxlength="40">
-      <select id="aSec"><option>Produce</option><option>Grocery</option><option>Pharmacy</option><option>Other</option></select>
+      <select id="aSec"><option>Produce</option><option>Grocery</option><option>Cold</option><option>Costco</option><option>Home goods</option><option>Pharmacy</option><option>Other</option></select>
       <button class="pill primary full" type="submit">Add to list</button>
     </form>
     <div class="actions">
@@ -115,7 +115,7 @@
   <h3>Paste a list</h3>
   <p class="count">One item per line. Quantities like "x2", "2x" or "- small bag" are picked up. Tip: in Google Lens, select the text in a photo, tap Copy, then paste it here.</p>
   <textarea id="bText" rows="7" placeholder="bananas x5&#10;limes x2&#10;OJ - small individual"></textarea>
-  <select id="bSec" aria-label="Section for new items"><option>Other</option><option>Produce</option><option>Grocery</option><option>Pharmacy</option></select>
+  <select id="bSec" aria-label="Section for new items"><option>Other</option><option>Produce</option><option>Grocery</option><option>Cold</option><option>Costco</option><option>Home goods</option><option>Pharmacy</option></select>
   <div id="bPrev" class="count"></div>
   <div class="btns"><button class="pill" id="bNo" type="button">Cancel</button><button class="pill" id="bScan" type="button">Scan photo</button><button class="pill primary" id="bGo" type="button" disabled>Add</button></div>
 </div></div>
@@ -125,9 +125,9 @@
 
 <script>
 // >>> Paste your Apps Script web app URL (ends in /exec) between the quotes:
-const API_URL="https://script.google.com/macros/s/AKfycby067scBQY3QWBrXM2AcpFVPTUIpvR986m7MRI9YVE0LCliCiL9NqLYP_obTjRE_pk/exec";
-  
-const SECTIONS=["Produce","Grocery","Pharmacy","Other"];
+const API_URL="PASTE_WEB_APP_URL_HERE";
+
+const SECTIONS=["Produce","Grocery","Cold","Costco","Home goods","Pharmacy","Other"]; // keep in the same order as Code.gs
 const $=id=>document.getElementById(id);
 const store={
   get(k){try{return localStorage.getItem(k)}catch(e){return null}},
